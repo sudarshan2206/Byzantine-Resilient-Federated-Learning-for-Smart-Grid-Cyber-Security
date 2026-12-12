@@ -1,0 +1,532 @@
+================================================================================
+AISG SECURITY OPERATIONS CENTER - MODEL & OPERATION GUIDE
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. System Overview
+2. Machine Learning Model Architecture
+3. Federated Learning Implementation
+4. Krum's Defense Mechanism
+5. Byzantine Attack Scenarios
+6. Dashboard Components & Operation
+7. Step-by-Step Usage Guide
+8. Technical Specifications
+9. Troubleshooting
+
+================================================================================
+1. SYSTEM OVERVIEW
+================================================================================
+
+The AISG (AI Security Grid) Security Operations Center is a professional
+cyber-security and fault detection system designed for monitoring numerical
+relay health in power systems. The system uses:
+
+- Distributed Learning (Federated Learning) to train models across multiple
+  relay nodes without centralizing sensitive data
+- Krum's Defense algorithm to protect against Byzantine attacks (malicious
+  nodes sending adversarial updates)
+- Real-time monitoring of voltage phases, thermal conditions, and latency
+- Advanced visualization for 13 bus/node power system topology
+
+Key Benefits:
+- Privacy-preserving: Data never leaves the relay nodes
+- Robust: Resistant to cyberattacks and adversarial updates
+- Real-time: Continuous monitoring with 2-second update intervals
+- Scalable: Can handle multiple relay nodes simultaneously
+
+================================================================================
+2. MACHINE LEARNING MODEL ARCHITECTURE
+================================================================================
+
+MODEL TYPES IMPLEMENTED:
+-------------------------
+
+1. LSTM (Long Short-Term Memory)
+   - Architecture: Sequential LSTM layers for time-series analysis
+   - Use Case: Baseline model for fault detection
+   - Input: Voltage phase data (1024 timesteps, 3 phases)
+
+2. GRU (Gated Recurrent Unit)
+   - Architecture: GRU layers optimized for sequence processing
+   - Use Case: Primary model for federated learning
+   - Performance: ~91.72% accuracy with Krum's defense
+   - Input: Voltage phase data (1024 timesteps, 3 phases)
+
+3. GRU+CNN (Hybrid Model)
+   - Architecture: Convolutional layers + GRU layers
+   - Use Case: Enhanced feature extraction and pattern recognition
+   - Input: Voltage phase data (1024 timesteps, 3 phases)
+
+DATA STRUCTURE:
+--------------
+- Input Shape: (samples, 1024 timesteps, 3 phases)
+- Phases: Phase A, Phase B, Phase C (three-phase power system)
+- Labels: 0 = Healthy, 1 = Faulty/Attack
+- Training Data: 3872 faulty samples + 352 healthy samples
+
+FEATURE EXTRACTION:
+-------------------
+The models analyze voltage waveforms across three phases to detect:
+- Voltage anomalies (FDI - False Data Injection attacks)
+- Physical faults in the power system
+- Abnormal patterns indicating system degradation
+- Byzantine attacks on the federated learning process
+
+================================================================================
+3. FEDERATED LEARNING IMPLEMENTATION
+================================================================================
+
+FEDERATED AVERAGING (FedAvg) ALGORITHM:
+---------------------------------------
+
+The system implements Federated Averaging, which operates in communication rounds:
+
+Round Process:
+1. Server initializes global model with random weights
+2. Server distributes global model to all selected clients (relay nodes)
+3. Each client trains locally on its private data for local_epochs
+4. Clients send updated model weights back to server
+5. Server aggregates weights using weighted average
+6. New global model is created from aggregated weights
+7. Process repeats for specified number of rounds
+
+PARAMETERS:
+-----------
+- Number of Clients: 9 active clients (relay nodes)
+- Communication Rounds: 10 rounds
+- Local Epochs: 5 epochs per round
+- Batch Size: 32 samples per batch
+- Byzantine Clients: 2 malicious nodes (simulated)
+
+AGGREGATION FORMULA:
+--------------------
+Global_Weights = Σ (n_i / N) * Client_i_Weights
+
+Where:
+- n_i = number of samples at client i
+- N = total number of samples across all clients
+- Client_i_Weights = trained weights from client i
+
+PRIVACY PRESERVATION:
+---------------------
+- Raw voltage data never leaves the relay nodes
+- Only model weight updates are transmitted
+- Each node maintains data sovereignty
+- Collaborative learning without data centralization
+
+================================================================================
+4. KRUM'S DEFENSE MECHANISM
+================================================================================
+
+PURPOSE:
+--------
+Krum's Defense protects the federated learning system from Byzantine attacks
+by identifying and excluding malicious model updates before aggregation.
+
+HOW IT WORKS:
+-------------
+
+1. Distance Calculation:
+   - Calculate pairwise Euclidean distances between all client model updates
+   - Distance = sqrt(Σ (weight_i - weight_j)²) for all weights
+
+2. Krum Score Calculation:
+   - For each client, sum the (n - f - 2) smallest distances to other clients
+   - Where n = total clients, f = number of Byzantine clients
+   - Lower score = more similar to other clients = more trustworthy
+
+3. Client Selection:
+   - Select clients with the lowest Krum scores
+   - Number of clients kept = n - f - 1 (typically 7 out of 9)
+
+4. Aggregation:
+   - Average only the selected "good" client updates
+   - Exclude Byzantine outliers from global model update
+
+SENSITIVITY CONTROL:
+-------------------
+- Sensitivity Range: 0.1 to 1.0
+- Lower sensitivity (0.1-0.5): More aggressive filtering, excludes more nodes
+- Higher sensitivity (0.6-1.0): Less aggressive, allows more variation
+- Default: 0.7 (balanced approach)
+
+Euclidean Distance Threshold:
+- Threshold = 100 * sensitivity
+- Nodes with distance > threshold are excluded
+- Example: Sensitivity 0.7 → Threshold = 70
+
+INTELLIGENT CONTROLLER:
+----------------------
+The system provides human-readable explanations:
+- "Node X flagged as Byzantine outlier; Euclidean distance Y exceeds threshold;
+  update excluded from global model aggregation."
+- "All node updates within acceptable distance thresholds. Global model
+  synchronized successfully."
+
+================================================================================
+5. BYZANTINE ATTACK SCENARIOS
+================================================================================
+
+The system simulates three types of Byzantine attacks:
+
+1. NOISE INJECTION ATTACK:
+--------------------------
+- Type: Data-level attack
+- Method: Injects Gaussian noise into voltage measurements
+- Parameters:
+  * Noise Level: Standard deviation of Gaussian distribution
+  * Feature Proportion: Percentage of timesteps affected (typically 10%)
+- Impact: Degrades model accuracy by corrupting input data
+- Defense: Federated learning provides inherent robustness
+
+2. BIAS INJECTION ATTACK:
+-------------------------
+- Type: Data-level attack
+- Method: Adds constant bias value to voltage measurements
+- Parameters:
+  * Bias Value: Constant offset (typically 0.37 or 10% of mean)
+  * Feature Proportion: Percentage of timesteps affected (typically 10%)
+- Impact: Shifts voltage readings, causing false fault detections
+- Defense: Federated learning maintains high accuracy (~94.91%)
+
+3. SCALED ATTACK (Byzantine):
+------------------------------
+- Type: Model-level attack
+- Method: Malicious clients send scaled/adversarial model weights
+- Parameters:
+  * Scaling Factor: Multiplies weights by adversarial values
+  * Target: Corrupts global model during aggregation
+- Impact: Can poison the global model if not defended
+- Defense: Krum's Defense successfully excludes malicious updates
+
+ATTACK SIMULATION:
+------------------
+- Use the "Byzantine Node Simulator" in the Krum Defense panel
+- Select attack type: Noise, Bias, or Scaled
+- Click "Simulate" to activate attack on nodes 1 and 2
+- System will detect and respond in real-time
+- Click "Stop" to deactivate and restore nodes
+
+================================================================================
+6. DASHBOARD COMPONENTS & OPERATION
+================================================================================
+
+MAIN SECTIONS:
+--------------
+
+A. NETWORK TOPOLOGY
+   - Visual representation of 13 bus/node power system
+   - Color coding:
+     * Green = Healthy nodes
+     * Amber = Fault detected (physical anomaly)
+     * Red = Byzantine (malicious/adversarial)
+   - Click any node to view detailed metrics
+   - Shows voltage phases A, B, C, thermal, and latency
+
+B. FEDERATED LEARNING STATUS
+   - Communication round progress (current/total)
+   - Real-time metrics: Accuracy, Precision, Recall, Loss
+   - Client statistics: Active clients, Byzantine clients
+   - Performance charts over training rounds
+   - Loss convergence visualization
+
+C. SECURITY LOGS
+   - Real-time event logging
+   - Filter by type: All, Attack, Defense, Fault, Info
+   - Severity levels: Critical, High, Medium, Low
+   - Timestamps and node IDs for each event
+   - Statistics: Total logs, attacks, defenses, faults
+
+D. RELAY HEALTH
+   - Summary cards: Total, Healthy, Faults, Byzantine nodes
+   - Node selection grid (13 nodes)
+   - Detailed analytics for selected node:
+     * Voltage (Phase A, B, C) over time
+     * Thermal temperature over time
+     * Latency over time
+   - Current metrics display
+   - Line charts using Recharts library
+
+E. KRUM DEFENSE
+   - Defense sensitivity slider (0.1 to 1.0)
+   - Byzantine attack simulator
+   - Distributed Learning Heatmap (13 nodes)
+   - Euclidean distance calculations table
+   - Intelligent Controller log (explanations)
+   - Defense statistics: Clients to keep, Excluded nodes
+
+F. ATTACK MONITOR (Always Visible)
+   - Live Byzantine attack status
+   - Pulsing red animation when attack detected
+   - Attack type display
+   - Detection timestamp
+   - Affected nodes list
+
+================================================================================
+7. STEP-BY-STEP USAGE GUIDE
+================================================================================
+
+INITIAL SETUP:
+--------------
+
+1. Install Dependencies:
+   > npm install
+
+2. Start Development Server:
+   > npm run dev
+
+3. Open Browser:
+   Navigate to http://localhost:5173 (or port shown in terminal)
+
+BASIC OPERATION:
+----------------
+
+STEP 1: VIEW NETWORK STATUS
+- Click "Network Topology" in sidebar
+- Observe node colors (green = healthy, red = byzantine, amber = fault)
+- Click any node to see detailed information
+- Check voltage phases, thermal, and latency values
+
+STEP 2: MONITOR FEDERATED LEARNING
+- Click "Federated Learning Status" in sidebar
+- View current round progress (e.g., "3/10")
+- Check accuracy, precision, recall metrics
+- Observe performance charts updating in real-time
+- Monitor loss decreasing over rounds
+
+STEP 3: REVIEW SECURITY LOGS
+- Click "Security Logs" in sidebar
+- Use filter buttons to view specific event types
+- Read intelligent controller messages
+- Check severity levels and timestamps
+- Review attack/defense statistics
+
+STEP 4: ANALYZE RELAY HEALTH
+- Click "Relay Health" in sidebar
+- Review summary cards (total, healthy, faults, byzantine)
+- Select a node from the grid
+- View detailed analytics charts
+- Monitor voltage, thermal, and latency trends
+
+STEP 5: CONFIGURE KRUM DEFENSE
+- Click "Krum Defense" in sidebar
+- Adjust sensitivity slider (default: 0.7)
+  * Lower = more aggressive filtering
+  * Higher = more permissive
+- View heatmap showing node status
+- Check Euclidean distances in calculations table
+- Read intelligent controller explanations
+
+STEP 6: SIMULATE BYZANTINE ATTACK
+- In Krum Defense panel, select attack type:
+  * Noise Injection
+  * Bias Injection
+  * Scaled Attack
+- Click "Simulate" button
+- Observe Attack Monitor pulsing red
+- Watch Security Logs for attack detection
+- See nodes change to red in Network Topology
+- View Krum Defense excluding malicious nodes
+- Click "Stop" to restore normal operation
+
+ADVANCED OPERATIONS:
+--------------------
+
+MONITORING MULTIPLE NODES:
+- Use Network Topology to view all 13 nodes
+- Switch between Relay Health and Network Topology
+- Compare metrics across different nodes
+
+ANALYZING TRENDS:
+- Use Federated Learning Status charts
+- Observe accuracy improving over rounds
+- Monitor loss decreasing
+- Check if Byzantine clients are affecting performance
+
+TUNING DEFENSE:
+- Adjust Krum sensitivity based on:
+  * Number of excluded nodes (should be ~2 for 2 Byzantine)
+  * Euclidean distances (healthy < 50, Byzantine > 100)
+  * Model performance metrics
+- Lower sensitivity if too many good nodes excluded
+- Higher sensitivity if Byzantine nodes not caught
+
+INTERPRETING LOGS:
+- Critical/High severity = Immediate attention needed
+- Defense logs = Krum mechanism actions
+- Attack logs = Detected malicious activity
+- Fault logs = Physical system anomalies
+- Info logs = System status updates
+
+================================================================================
+8. TECHNICAL SPECIFICATIONS
+================================================================================
+
+SYSTEM REQUIREMENTS:
+--------------------
+- Node.js: v18.0.0 or higher
+- npm: v9.0.0 or higher
+- Modern browser: Chrome, Firefox, Edge, Safari (latest versions)
+
+TECHNOLOGY STACK:
+-----------------
+- Frontend Framework: React 18.2.0
+- Language: TypeScript 5.2.2
+- Styling: Tailwind CSS 3.3.6
+- Icons: Lucide React 0.294.0
+- Charts: Recharts 2.10.3
+- Build Tool: Vite 7.3.1
+
+DATA UPDATE INTERVALS:
+----------------------
+- Node metrics: 2 seconds
+- Federated learning status: 2 seconds
+- Security logs: 2 seconds
+- Health metrics: 2 seconds
+- Krum defense calculations: 2 seconds
+
+COLOR SCHEME:
+-------------
+- Healthy Status: #00ff41 (Neon Green)
+- Attack/Fault: #ff0040 (Neon Red)
+- Warning: #ffb800 (Neon Amber)
+- Background: #0a0e27 (SOC Dark)
+- Cards: rgba(15, 23, 42, 0.8) with backdrop blur
+
+FONT USAGE:
+-----------
+- Technical Data: Courier New (monospace)
+- UI Text: System default sans-serif
+- Headers: Bold weight
+
+RESPONSIVE DESIGN:
+------------------
+- Desktop: Full layout with sidebar
+- Tablet: Collapsible sidebar
+- Mobile: Stacked layout (optimized for landscape)
+
+================================================================================
+9. TROUBLESHOOTING
+================================================================================
+
+COMMON ISSUES:
+--------------
+
+ISSUE: Dashboard not loading
+SOLUTION:
+- Check if npm install completed successfully
+- Verify Node.js version (v18+)
+- Clear browser cache
+- Check console for errors
+
+ISSUE: Charts not displaying
+SOLUTION:
+- Verify Recharts is installed: npm install recharts
+- Check browser console for errors
+- Ensure data is being fetched (check Network tab)
+
+ISSUE: Real-time updates not working
+SOLUTION:
+- Check browser console for JavaScript errors
+- Verify API service is running
+- Check if setInterval is working (should update every 2 seconds)
+
+ISSUE: Attack simulation not responding
+SOLUTION:
+- Check Security Logs for error messages
+- Verify nodes are being updated (check Network Topology)
+- Try different attack types
+- Refresh page and try again
+
+ISSUE: Krum Defense not excluding nodes
+SOLUTION:
+- Lower sensitivity value (try 0.3-0.5)
+- Check Euclidean distances (should be > 100 for exclusion)
+- Verify Byzantine nodes are marked correctly
+- Check Intelligent Controller log for explanations
+
+PERFORMANCE OPTIMIZATION:
+-------------------------
+- If dashboard is slow:
+  * Reduce update interval in api.ts (change 2000ms to 3000ms)
+  * Limit number of logs displayed (default: 100)
+  * Reduce chart data points (default: 30 for health, 20 for FL)
+
+DATA PERSISTENCE:
+-----------------
+- Current implementation: In-memory (data resets on refresh)
+- For production: Integrate with backend API
+- Replace apiService methods with actual HTTP requests
+- Store logs in database
+- Persist node states
+
+INTEGRATION WITH REAL BACKEND:
+------------------------------
+To connect to actual ML model backend:
+
+1. Update src/services/api.ts:
+   - Replace simulated data with API calls
+   - Use fetch() or axios for HTTP requests
+   - Handle authentication if required
+
+2. Backend API Endpoints Needed:
+   - GET /api/nodes - Get all relay nodes
+   - GET /api/fl-status - Get federated learning status
+   - GET /api/security-logs - Get security logs
+   - POST /api/simulate-attack - Trigger attack simulation
+   - POST /api/krum-sensitivity - Update Krum sensitivity
+   - GET /api/health-metrics/:nodeId - Get node health metrics
+
+3. WebSocket for Real-time Updates:
+   - Replace setInterval with WebSocket connection
+   - Subscribe to node updates
+   - Handle connection errors and reconnection
+
+================================================================================
+10. MODEL PERFORMANCE METRICS
+================================================================================
+
+BASELINE PERFORMANCE (No Attack):
+----------------------------------
+- Accuracy: ~95.03%
+- Precision: ~94.86%
+- Recall: 100.00%
+- Loss: ~0.25
+
+UNDER NOISE ATTACK:
+-------------------
+- Central Model: Accuracy 10.30% (severely degraded)
+- Federated Model: Accuracy 76.57% (robust)
+- Krum Defense: Maintains high performance
+
+UNDER BIAS ATTACK:
+------------------
+- Central Model: Accuracy 11.24% (severely degraded)
+- Federated Model: Accuracy 94.91% (robust)
+- Krum Defense: Maintains high performance
+
+UNDER BYZANTINE ATTACK:
+-----------------------
+- Federated (No Krum): Accuracy 95.03%
+- Federated (With Krum): Accuracy 91.72%
+- Both maintain 100% recall
+- Krum successfully excludes malicious updates
+
+KEY INSIGHTS:
+-------------
+- Federated Learning provides inherent robustness to data-level attacks
+- Krum's Defense is essential for model-level (Byzantine) attacks
+- System maintains high recall (100%) ensuring no faults are missed
+- Trade-off: Slightly lower accuracy with Krum, but much better security
+
+================================================================================
+END OF GUIDE
+================================================================================
+
+For additional support or questions, refer to:
+- README.md for project setup
+- Source code comments for implementation details
+- AISG_EL.ipynb for ML model training code
+
+Last Updated: 2024
